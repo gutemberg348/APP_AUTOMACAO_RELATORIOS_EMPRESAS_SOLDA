@@ -243,17 +243,34 @@ export function render(report: PdfReport, images: Map<string, string>) {
           .map((part) => `<p class="evs-annotation">${escape(part)}</p>`)
           .join(''),
     );
-  const photoBlock = (point: PdfReport['points'][number] | null, pair: PdfReport['media']) => {
+  const photoBlock = (
+    point: PdfReport['points'][number] | null,
+    pair: PdfReport['media'],
+    offset: number,
+  ) => {
     const p = (point?.data ?? {}) as Record<string, unknown>;
-    return `<div class="evs-weld"><table class="evs-weld-tab"><tr><th>${point ? 'SOLDA -' : 'FOTO ADICIONAL'}</th><td>${escape(point?.number ?? '')}</td><th>DIMENSÃO</th><td>${escape(String(p.dimension || '—').slice(0, 60))}</td></tr><tr><th>DESCONT.</th><td>${escape(String(p.discontinuity || '—').slice(0, 60))}</td><th>ACEITÁVEL</th><td>${p.acceptable === true ? 'SIM' : p.acceptable === false ? 'NÃO' : '—'}</td></tr></table><div class="evs-photo-pair">${[0, 1].map((i) => `<div class="report-photo-frame">${pair[i] ? `<img src="${images.get(pair[i]!.id) || ''}" alt="Foto ${i + 1}">` : `<span>${!pair.length && i === 0 ? 'Sem foto anexada' : ''}</span>`}</div>`).join('')}</div></div>`;
+    const continued = !!point && offset > 0;
+    const header = continued
+      ? '<tr><th colspan="4" class="evs-weld-continuation">FOTOS COMPLEMENTARES</th></tr>'
+      : `<tr><th>${point ? 'SOLDA -' : 'FOTO ADICIONAL'}</th><td>${escape(point?.number ?? '')}</td><th>DIMENSÃO</th><td>${escape(String(p.dimension || '—').slice(0, 60))}</td></tr><tr><th>DESCONT.</th><td>${escape(String(p.discontinuity || '—').slice(0, 60))}</td><th>ACEITÁVEL</th><td>${p.acceptable === true ? 'SIM' : p.acceptable === false ? 'NÃO' : '—'}</td></tr>`;
+    return `<div class="evs-weld"${continued ? ` data-weld-continuation="${escape(point.number)}"` : ''}><table class="evs-weld-tab">${header}</table><div class="evs-photo-pair">${[0, 1].map((i) => `<div class="report-photo-frame">${pair[i] ? `<img src="${images.get(pair[i]!.id) || ''}" alt="Foto ${offset + i + 1}">` : `<span>${!pair.length && i === 0 ? 'Sem foto anexada' : ''}</span>`}</div>`).join('')}</div></div>`;
   };
   if (report.points.length && reportSectionVisible(report, 'points')) {
     let blocks = '';
     for (const point of report.points) {
-      const photos = report.media.filter((m) => m.reportPointId === point.id);
+      const copies = new Map<string, number>();
+      const photos = report.media.filter((media) => {
+        if (media.reportPointId !== point.id) return false;
+        if (!media.sha256) return true;
+        const key = JSON.stringify([media.sha256, media.caption || '', media.annotations ?? null]);
+        const count = copies.get(key) ?? 0;
+        if (count >= 2) return false;
+        copies.set(key, count + 1);
+        return true;
+      });
       for (let i = 0; i < Math.max(1, photos.length); i += 2) {
         const pair = photos.slice(i, i + 2);
-        blocks += photoBlock(point, pair);
+        blocks += photoBlock(point, pair, i);
         for (const [index, media] of pair.entries()) {
           if (media.caption)
             blocks += chunks(media.caption)
@@ -290,7 +307,7 @@ export function render(report: PdfReport, images: Map<string, string>) {
     let blocks = '';
     for (let i = 0; i < extras.length; i += 2) {
       const pair = extras.slice(i, i + 2);
-      blocks += photoBlock(null, pair);
+      blocks += photoBlock(null, pair, i);
       for (const [j, media] of pair.entries())
         if (media.caption)
           blocks += chunks(media.caption)

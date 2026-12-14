@@ -250,6 +250,9 @@ export function paginateEvs() {
         sheet = continuation;
         flow = sheet.querySelector<HTMLElement>('.evs-flow')!;
         flow.append(block);
+        const weld = block.getAttribute('data-weld-continuation');
+        const heading = block.querySelector('.evs-weld-continuation');
+        if (weld && heading) heading.textContent = `FOTOS COMPLEMENTARES · SOLDA ${weld}`;
         photoRows = 0;
       }
       if (photoRow) photoRows++;

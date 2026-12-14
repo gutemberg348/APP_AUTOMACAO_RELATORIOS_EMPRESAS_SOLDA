@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z, ZodError } from 'zod';
 import sharp from 'sharp';
 import {
@@ -311,6 +311,7 @@ export async function preparePdfAsIs(
         annotations: annotations(photo.annotations, label),
         filePath: '',
         mimeType: 'image/jpeg',
+        sha256: createHash('sha256').update(bytes).digest('hex'),
       } as PdfReport['media'][number],
       bytes,
       label,

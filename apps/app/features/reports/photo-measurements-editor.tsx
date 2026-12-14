@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
   type ViewInstance,
 } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { DrawingSvgPreview } from './drawing-svg-preview';
 import {
   drawingId,
   photoAnnotationsSchema,
@@ -271,7 +271,7 @@ export function PhotoMeasurementsEditor({
             }}
           >
             <View pointerEvents="none" style={{ flex: 1 }}>
-              <SvgXml
+              <DrawingSvgPreview
                 width="100%"
                 height="100%"
                 xml={photoAnnotationsSvg(source.uri, source.width, source.height, annotations)}

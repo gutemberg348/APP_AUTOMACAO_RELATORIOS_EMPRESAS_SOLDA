@@ -26,6 +26,66 @@ beforeAll(async () => {
 });
 afterAll(async () => browser?.close());
 
+it.each(['EVS', 'EVD'])(
+  '%s prints the weld data once and keeps distinct extra evidence',
+  async (code) => {
+    const image =
+      'data:image/svg+xml,' +
+      encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>');
+    const makePhoto = (id: string, reportPointId: string, sha256: string) => ({
+      id,
+      reportPointId,
+      sha256,
+      sectionKey: 'photos',
+    });
+    const report = {
+      number: '002',
+      title: 'Inspeção QA',
+      reportType: { code },
+      project: { name: 'Obra' },
+      company: { name: 'Empresa' },
+      specificData: {},
+      drawings: [],
+      signatures: [],
+      points: [
+        { id: 'weld-6', number: '06', data: { dimension: '4"', acceptable: true } },
+        { id: 'weld-7', number: '07', data: { dimension: '2"', acceptable: true } },
+      ],
+      media: [
+        makePhoto('a', 'weld-6', 'identical'),
+        makePhoto('b', 'weld-6', 'identical'),
+        makePhoto('c', 'weld-6', 'identical'),
+        makePhoto('detail', 'weld-6', 'other'),
+        makePhoto('next', 'weld-7', 'identical'),
+      ],
+    } as unknown as PdfReport;
+    const before = structuredClone(report);
+    const page = await browser.newPage();
+    try {
+      const images = new Map(report.media.map((photo) => [photo.id, image + '#' + photo.id]));
+      await page.setContent(evsDocumentHtml(render(report, images), false));
+      await page.evaluate(paginateEvs);
+      const rows = await page.$$eval('.evs-weld', (elements) =>
+        elements.map((row) => ({
+          number: row.querySelector('.evs-weld-tab td')?.textContent ?? '',
+          ids: [...row.querySelectorAll('img')].map((photo) => photo.src.split('#').at(-1)),
+        })),
+      );
+      expect(rows).toEqual([
+        { number: '06', ids: ['a', 'b'] },
+        { number: '', ids: ['detail'] },
+        { number: '07', ids: ['next'] },
+      ]);
+      expect(await page.$eval('.evs-weld-continuation', (row) => row.textContent)).toBe(
+        'FOTOS COMPLEMENTARES',
+      );
+      expect(report).toEqual(before);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
 it('keeps a full-page image at the borders and handles an empty drawing', async () => {
   const data = { ...newDrawingData(), page: 'portrait' as const };
   const bounds = drawingPageBounds(data);

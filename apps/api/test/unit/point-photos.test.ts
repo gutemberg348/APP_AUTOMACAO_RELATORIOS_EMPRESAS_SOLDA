@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  batchWeldDimensions,
+  suggestedWeldSlots,
+} from '../../../app/features/reports/weld-photo-batch-values';
+import {
   reportTypeCodes,
   newDrawingData,
   customReportPageSchema,
@@ -413,6 +417,26 @@ it('recovers a restored local point using its saved number when its client ID is
     'persisted-point',
   );
   expect(useReportPhotoDrafts.getState().reports['user:report-1']?.photos).toEqual([]);
+});
+
+it('suggests available photo slots and repeats the last diameter through the weld batch', () => {
+  const welds = [
+    { key: 'a', label: 'Solda 01', number: '01', photoCount: 1, dimension: '3"' },
+    { key: 'b', label: 'Solda 02', number: '02', photoCount: 0 },
+    { key: 'c', label: 'Solda 03', number: '03', photoCount: 2, dimension: '3"' },
+    { key: 'd', label: 'Solda 04', number: '04', photoCount: 0 },
+  ];
+  expect(suggestedWeldSlots(welds, 2)).toEqual(['a', 'b', 'b', 'd', 'd']);
+  expect(suggestedWeldSlots(welds, 1)).toEqual(['b', 'd']);
+  expect([...batchWeldDimensions(welds, {}).values()]).toEqual(['3"', '3"', '3"', '3"']);
+  expect([...batchWeldDimensions(welds, { b: '2"' }).values()]).toEqual(['3"', '2"', '2"', '2"']);
+  expect([...batchWeldDimensions(welds, { b: '2"', d: '1"' }).values()]).toEqual([
+    '3"',
+    '2"',
+    '2"',
+    '1"',
+  ]);
+  expect(welds[2]!.dimension).toBe('3"');
 });
 
 it('preserves an unknown orphan photo and provides a located, actionable error rather than a generic failure', async () => {

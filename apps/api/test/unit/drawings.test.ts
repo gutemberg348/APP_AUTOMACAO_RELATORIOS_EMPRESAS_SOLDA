@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { nextDrawingPoint } from '../../../app/features/reports/drawing-point-number';
 import { render as renderEvs } from '../../src/modules/pdf/templates/reports/evs';
 import { drawings as renderReferenceDrawings } from '../../src/modules/pdf/templates/reports/reference-layout';
 import type { PdfReport } from '../../src/modules/pdf/templates/reports/layout';
@@ -22,6 +23,48 @@ import {
   removePointFromDrawings,
 } from '@weldcosta/shared';
 describe('Technical drawing geometry and safe rendering', () => {
+  it('returns to point 6 after removing 6 to 10 and reuses a retained point with its data', () => {
+    const points = Array.from({ length: 10 }, (_, i) => ({
+      id: `point-${i + 1}`,
+      number: String(i + 1),
+      data: { acceptable: true },
+    }));
+    const drawing = (marked: typeof points) => ({
+      data: {
+        ...newDrawingData(),
+        elements: marked.map((point, i) => ({
+          id: `mark-${point.id}`,
+          type: 'point' as const,
+          reportPointId: point.id,
+          x: 100 + i * 20,
+          y: 100,
+        })),
+      },
+    });
+    const retained = points.slice(0, 5);
+    const sheets = [drawing(retained)];
+    expect(nextDrawingPoint(points, [drawing(points)]).number).toBe('11');
+    expect(nextDrawingPoint(retained, sheets)).toEqual({ number: '6', point: undefined });
+    expect(nextDrawingPoint(points, sheets).point).toBe(points[5]);
+    expect(nextDrawingPoint(points, [...sheets, drawing(points.slice(5, 6))]).point).toBe(
+      points[6],
+    );
+    expect(
+      nextDrawingPoint([...retained, points[9]!], [...sheets, drawing(points.slice(-1))]).number,
+    ).toBe('6');
+  });
+
+  it('keeps the numbering prefix and zeros and skips independent marks', () => {
+    const point = { clientId: 'local', number: 'S-09' };
+    const data = newDrawingData();
+    data.elements = [
+      { id: 'a', type: 'point', reportPointId: point.clientId, x: 100, y: 100 },
+      { id: 'b', type: 'marker', number: 's-10', x: 150, y: 100 },
+    ];
+    expect(nextDrawingPoint([], []).number).toBe('1');
+    expect(nextDrawingPoint([point], [{ data }]).number).toBe('S-11');
+  });
+
   it('positions only the point number, persists its position and uses it in SVG/PDF without editing guides', () => {
     const point: DrawingElement = { id: 'p', type: 'point', reportPointId: 'key', x: 500, y: 400 };
     const above = positionDrawingPointLabel(point, { x: 500, y: 372 });

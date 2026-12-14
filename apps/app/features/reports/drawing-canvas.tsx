@@ -1,5 +1,6 @@
 import { memo, useId, useMemo } from 'react';
-import Svg, { ClipPath, Defs, G, Image, Rect, parse } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Image, Rect } from 'react-native-svg';
+import { parseDrawingSvg } from './drawing-svg-preview';
 import {
   drawingImageFrame,
   drawingImageClip,
@@ -20,7 +21,7 @@ const fixedViewBox = '0 0 1000 800';
 // from the same content under G, detaching the selection from its geometry.
 // Keep the parsed vector children, without mounting that second SVG root.
 const CanvasFragment = memo(function CanvasFragment({ xml }: { xml: string }) {
-  const children = useMemo(() => parse(xml)?.children, [xml]);
+  const children = useMemo(() => parseDrawingSvg(xml)?.children, [xml]);
   return <G>{children}</G>;
 });
 
@@ -50,6 +51,7 @@ const CanvasElement = memo(function CanvasElement({
             showGrid: false,
             viewBox: fixedViewBox,
             selectedId: selected ? element.id : undefined,
+            pointStatusColors: false,
             renderElements: true,
             selectionControls: false,
           }),

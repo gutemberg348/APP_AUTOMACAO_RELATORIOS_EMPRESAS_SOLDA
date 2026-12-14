@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Text, View, type ViewStyle } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { DrawingSvgPreview } from './drawing-svg-preview';
 import {
   drawingSvg,
   drawingSymbolDefinition,
@@ -135,7 +135,7 @@ export function DrawingReductionControl({
         }
       >
         <View pointerEvents="none">
-          <SvgXml
+          <DrawingSvgPreview
             width={220}
             height={190}
             xml={drawingSvg({ ...newDrawingData(), grid: 'none', elements: [shown] }, [], {

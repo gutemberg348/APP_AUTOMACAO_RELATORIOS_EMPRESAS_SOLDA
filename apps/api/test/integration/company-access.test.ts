@@ -282,6 +282,47 @@ it('lets inspectors manage assigned company data and approve reports but operato
   ).not.toBeNull();
 });
 
+it('checks a number in the same work without blocking a duplicate report from being saved', async () => {
+  const number = 'REL_004';
+  const clientDraftId = randomUUID();
+  const input = { companyId: a, projectId: projectA, reportTypeId, number, clientDraftId };
+  const first = await request(app).post('/reports').set(auth('INSPECTOR')).send(input);
+  expect(first.status).toBe(201);
+  const reportId = first.body.data.id as string;
+  const lookup = (query: Record<string, string> = {}, role = 'INSPECTOR') =>
+    request(app)
+      .get('/reports/number-exists')
+      .set(auth(role))
+      .query({ projectId: projectA, number, ...query });
+
+  const matching = await lookup({ number: ' rel_004 ' });
+  expect(matching.status).toBe(200);
+  expect(matching.body.data).toEqual({ exists: true });
+  for (const [scenario, response] of [
+    ['editing the same report', await lookup({ reportId })],
+    ['resuming the same draft', await lookup({ clientDraftId })],
+    ['other work', await lookup({ projectId: projectB }, 'ADMIN')],
+    ['literal percent', await lookup({ number: 'REL%004' })],
+    ['operator without access to the report', await lookup({}, 'OPERATOR')],
+  ] as const) {
+    expect(response.status).toBe(200);
+    expect(response.body.data, scenario).toEqual({ exists: false });
+  }
+
+  const second = await request(app)
+    .post('/reports')
+    .set(auth('INSPECTOR'))
+    .send({ ...input, clientDraftId: undefined });
+  expect(second.status).toBe(201);
+  expect(second.body.data.id).not.toBe(reportId);
+  expect((await lookup({ reportId, clientDraftId })).body.data).toEqual({ exists: true });
+  const edited = await request(app)
+    .put('/reports/' + reportId)
+    .set(auth('INSPECTOR'))
+    .send({ number, version: first.body.data.version });
+  expect(edited.status).toBe(200);
+});
+
 it('allows only administrators to change company assignments and invalidates prior sessions', async () => {
   const targetId = sessions.OPERATOR!.user.id;
   let target = (

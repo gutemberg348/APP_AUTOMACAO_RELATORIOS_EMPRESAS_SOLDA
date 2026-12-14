@@ -106,6 +106,7 @@ import { newOfflineMutationId, syncLocalReport, syncWaitingReports } from './off
 import { useConnectivity, offlineStorageFailure } from '../../stores/connectivity';
 import { offlineDisk } from '../../services/offline-disk';
 import { ReportSummary } from './report-summary';
+import { ReportNumberWarning } from './report-number-warning';
 const sectionActionStyle = { flexBasis: 116, flexGrow: 1, minHeight: 48 };
 const resultOptions: SelectOption[] = [
   { value: '', label: 'Não informado', description: 'Definir o resultado depois.', icon: 'clock' },
@@ -1457,16 +1458,27 @@ function ReportFormContent({
                       name="number"
                       control={control}
                       render={({ field }) => (
-                        <Field
-                          label="Número do relatório"
-                          required
-                          placeholder="Identificação do relatório"
-                          value={field.value}
-                          onChangeText={field.onChange}
-                          onBlur={field.onBlur}
-                          error={errors.number?.message}
-                          editable={canEdit('number')}
-                        />
+                        <>
+                          <Field
+                            label="Número do relatório"
+                            required
+                            placeholder="Identificação do relatório"
+                            value={field.value}
+                            onChangeText={field.onChange}
+                            onBlur={field.onBlur}
+                            error={errors.number?.message}
+                            editable={canEdit('number')}
+                          />
+                          {canEditPath('number') && (
+                            <ReportNumberWarning
+                              number={field.value}
+                              companyId={companyId}
+                              projectId={projectId}
+                              reportId={report?.id}
+                              localId={localId}
+                            />
+                          )}
+                        </>
                       )}
                     />
                   </View>
@@ -1654,6 +1666,7 @@ function ReportFormContent({
                       onPickingChange={setPickingPhoto}
                       drawings={watchedDrawings}
                       canEditDrawings={drawingEditable}
+                      setValue={setValue}
                       onDrawingsChange={(drawings) =>
                         setValue('drawings', drawings, { shouldDirty: true })
                       }

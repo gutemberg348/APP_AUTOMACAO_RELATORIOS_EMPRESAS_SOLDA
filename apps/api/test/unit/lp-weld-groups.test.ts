@@ -21,6 +21,7 @@ const points = () =>
   }));
 const fixture = () =>
   ({
+    reportType: { code: 'LP' },
     points: points(),
     media: [0, 4, 4].map((pointIndex, i) => ({
       id: 'photo-' + i,
@@ -106,7 +107,10 @@ describe('LP consecutive photo cells', () => {
     expect(photoHtml).toContain('01 - 02 - 03 - 04');
     expect(drawingSvg(report.drawings[0]!.data, report.points)).toBe(svg);
     expect(drawingHtml).toContain(
-      drawingSvg(report.drawings[0]!.data, originalPoints, { centerContent: true }),
+      drawingSvg(report.drawings[0]!.data, originalPoints, {
+        centerContent: true,
+        pointStatusColors: false,
+      }),
     );
     expect(drawingHtml).not.toContain('01 - 02 - 03 - 04');
     for (let number = 1; number <= 6; number++) expect(svg).toContain('>' + number + '</text>');

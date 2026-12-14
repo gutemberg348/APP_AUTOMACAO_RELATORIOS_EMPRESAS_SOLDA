@@ -9,6 +9,7 @@ import {
   type CurrentUser,
 } from '@weldcosta/shared';
 import { preparePdfAsIs, pdfAsIsSchema } from '../../src/modules/pdf/pdf-as-is';
+import { render as renderVisual } from '../../src/modules/pdf/templates/reports/evs';
 import type { PdfReport } from '../../src/modules/pdf/templates/reports/layout';
 import { PdfExportDownloads } from '../../src/modules/pdf/pdf-export-downloads';
 const mocks = vi.hoisted(() => ({ get: vi.fn(), signature: vi.fn() }));
@@ -242,6 +243,33 @@ it.each(reportTypeCodes)(
     expect(original).toEqual(before);
   },
 );
+it('prints only two copies of the same pending image in a visual report without dropping attachments', async () => {
+  const image = await sharp({
+    create: { width: 30, height: 30, channels: 3, background: '#1764C0' },
+  })
+    .jpeg()
+    .toBuffer();
+  const report = { ...base('EVS'), media: [] };
+  const input = pdfAsIsSchema.parse({
+    values: { number: '002', title: 'Current', points: report.points },
+    photos: ['a', 'b', 'c'].map((id, fileIndex) => ({
+      id,
+      fileIndex,
+      pointKey: 'saved-point',
+      pointNumber: '1',
+      sectionKey: 'photos',
+      caption: '',
+      name: `${id}.jpg`,
+    })),
+  });
+  const prepared = await preparePdfAsIs(report, input, [image, image, image], user);
+  const html = renderVisual(prepared.report, prepared.images);
+  expect(prepared.report.media).toHaveLength(3);
+  expect(html.match(/class="evs-weld"/g)).toHaveLength(1);
+  expect(html.match(/alt="Foto [12]"/g)).toHaveLength(2);
+  expect(html).not.toContain('alt="Foto 3"');
+});
+
 it('preserves a good photo when its annotations fail and warns by name about missing server photos', async () => {
   const image = await sharp({
     create: { width: 30, height: 30, channels: 3, background: '#1764C0' },

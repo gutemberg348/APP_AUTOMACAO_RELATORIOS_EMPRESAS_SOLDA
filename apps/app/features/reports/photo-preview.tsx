@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { DrawingSvgPreview } from './drawing-svg-preview';
 import { photoAnnotationsSvg, type PhotoAnnotations } from '@weldcosta/shared';
 import { apiBlob } from '../../services/api';
 import { Button, Notice } from '../../components/ui';
@@ -69,7 +69,7 @@ export function PhotoPreview({
         }}
       >
         {source ? (
-          <SvgXml
+          <DrawingSvgPreview
             xml={photoAnnotationsSvg(
               source.uri,
               source.width,

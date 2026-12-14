@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "Weldcosta Inspeções",
+    "name": "WELDSOLDA APP",
+    "icon": "./assets/app-icon.png",
     "slug": "weldcosta-system",
     "scheme": "weldcosta",
     "version": "0.1.0",
@@ -32,7 +33,7 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "name": "Weldcosta Inspeções"
+      "name": "WELDSOLDA APP"
     }
   }
 }

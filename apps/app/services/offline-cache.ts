@@ -6,6 +6,7 @@ const catalogRoot = (path: string) =>
   /^\/(companies|projects|report-types|reports|people)(?:\?|\/|$)/.exec(path)?.[1];
 export const cacheablePath = (path: string) =>
   /^\/(companies|projects|report-types|reports|dashboard|people)(?:\?|\/|$)/.test(path) &&
+  !path.startsWith('/reports/number-exists?') &&
   !path.includes('/pdf');
 const catalogWrites = new Map<string, Promise<void>>();
 export async function cacheApiData(scope: string, path: string, data: unknown) {

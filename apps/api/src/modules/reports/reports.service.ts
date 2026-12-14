@@ -286,6 +286,34 @@ export class ReportsService {
     ]);
     return pageResult(items, total, query);
   }
+  async numberExists(
+    lookup: { projectId: string; number: string; reportId?: string; clientDraftId?: string },
+    user: CurrentUser,
+  ) {
+    const { projectId, number, reportId, clientDraftId } = lookup;
+    // Prisma uses ILIKE for insensitive equality on PostgreSQL.
+    const literalNumber = number.replace(/[\\%_]/g, '\\$&');
+    const duplicate = await prisma.report.findFirst({
+      where: {
+        ...reportScope(user),
+        projectId,
+        number: { equals: literalNumber, mode: 'insensitive' },
+        deletedAt: null,
+        ...(reportId ? { id: { not: reportId } } : {}),
+        ...(clientDraftId
+          ? {
+              OR: [
+                { clientDraftId: null },
+                { clientDraftId: { not: clientDraftId } },
+                { createdById: { not: user.id } },
+              ],
+            }
+          : {}),
+      },
+      select: { id: true },
+    });
+    return !!duplicate;
+  }
   async get(id: string) {
     return getReport(prisma, id);
   }

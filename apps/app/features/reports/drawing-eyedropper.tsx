@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import Svg, { SvgXml } from 'react-native-svg';
+import type Svg from 'react-native-svg';
+import { DrawingSvgPreview } from './drawing-svg-preview';
 import { rgbHex, sampleDrawingPng } from './drawing-sample-color';
 import { Icon } from '../../components/icon';
 import { PickerSheet } from '../../components/picker-sheet';
@@ -181,7 +182,10 @@ export function DrawingEyedropper({ onChange }: { onChange(color: string): void 
           }}
         >
           <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
-            <SvgXml xml={source} override={{ ref: svg, width: '100%', height: '100%' }} />
+            <DrawingSvgPreview
+              xml={source}
+              override={{ ref: svg, width: '100%', height: '100%' }}
+            />
           </View>
           {point && (
             <View

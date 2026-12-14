@@ -2,12 +2,19 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   reportCreateSchema,
+  reportNumberSchema,
   reportUpdateSchema,
   transitionSchema,
   reportStatuses,
 } from '@weldcosta/shared';
 import { send, idParam, listQuery } from '../../utils/http';
 import { reportsService } from './reports.service';
+const numberLookupSchema = z.strictObject({
+  projectId: z.uuid(),
+  number: reportNumberSchema,
+  reportId: z.uuid().optional(),
+  clientDraftId: z.uuid().optional(),
+});
 export const reportsController = {
   async list(req: Request, res: Response) {
     send(
@@ -17,6 +24,14 @@ export const reportsController = {
         req.user!,
       ),
     );
+  },
+  async numberExists(req: Request, res: Response) {
+    const exists = await reportsService.numberExists(
+      numberLookupSchema.parse(req.query),
+      req.user!,
+    );
+    res.set('Cache-Control', 'private, no-store');
+    send(res, { exists });
   },
   async get(req: Request, res: Response) {
     send(res, await reportsService.get(idParam(req)));

@@ -18,7 +18,8 @@ import {
   type PanResponderCallbacks,
   type ViewInstance,
 } from 'react-native';
-import { SvgXml } from 'react-native-svg';
+import { DrawingSvgPreview } from './drawing-svg-preview';
+import { nextDrawingPoint } from './drawing-point-number';
 import { DrawingWorkspace } from './drawing-workspace';
 import { DrawingSheetPositionPicker } from './drawing-sheet-position-picker';
 import { insertDrawingSheet, moveDrawingSheet } from './drawing-sheet-order';
@@ -241,7 +242,7 @@ const tools: { id: Tool; name: string; icon: IconName; hint: string }[] = [
     id: 'point',
     name: 'Ponto',
     icon: 'pin',
-    hint: 'Toque na posição da solda ou medição. A marcação usa o mesmo número das fotos e resultados.',
+    hint: 'Toque para marcar exatamente naquele local. Arraste para mover a folha.',
   },
   {
     id: 'symbol',
@@ -253,7 +254,7 @@ const tools: { id: Tool; name: string; icon: IconName; hint: string }[] = [
     id: 'text',
     name: 'Texto',
     icon: 'text',
-    hint: 'Escreva a identificação e toque no desenho para posicioná-la.',
+    hint: 'Escreva e toque no desenho para inserir. Arraste a folha para ajustar a visão.',
   },
   {
     id: 'annotation',
@@ -297,7 +298,11 @@ export function DrawingPreview({
         overflow: 'hidden',
       }}
     >
-      <SvgXml xml={drawingSvg(data, points, { images })} width="100%" height="100%" />
+      <DrawingSvgPreview
+        xml={drawingSvg(data, points, { images, pointStatusColors: false })}
+        width="100%"
+        height="100%"
+      />
     </View>
   );
 }
@@ -508,8 +513,9 @@ export function DrawingEditor({
     [start, setStart] = useState<DrawingPosition>();
   const [draftElement, setDraftElement] = useState<DrawingElement>(),
     [width, setWidth] = useState(600);
+  const tapToPlace = tool === 'point' || tool === 'text';
   const [view, setView] = useState({ x: 0, y: 0, w: 1000, h: 800 });
-  const [pointTarget, setPointTarget] = useState('new'),
+  const [chosenPoint, setPointTarget] = useState('new'),
     [newNumber, setNewNumber] = useState<string>(),
     [text, setText] = useState(''),
     [dimension, setDimension] = useState('');
@@ -737,6 +743,8 @@ export function DrawingEditor({
     ),
   );
   const unplacedPoints = points.filter((point) => !markedPointKeys.has(pointKey(point)));
+  const pointTarget = points.some((point) => pointKey(point) === chosenPoint) ? chosenPoint : 'new';
+  const automaticPoint = useMemo(() => nextDrawingPoint(points, value), [points, value]);
   const duplicateNumber =
     pointTarget === 'new' && newNumber?.trim()
       ? points.find(
@@ -1077,6 +1085,8 @@ export function DrawingEditor({
     }
     onChange(last.drawings);
     if (canEditPoints) onPointsChange(last.points);
+    setPointTarget('new');
+    setNewNumber(undefined);
     if (editingSelection) finishSelection();
     else setSelected('');
     setStart(undefined);
@@ -1102,12 +1112,22 @@ export function DrawingEditor({
     return guide.position;
   };
   const moveSnapped = (element: DrawingElement, dx: number, dy: number, show = true) => {
+    if (element.type === 'point' || element.type === 'marker' || element.type === 'text')
+      return moveElement(element, dx, dy, pageBounds);
     const center = drawingSelectionBounds([element]).center;
     const target = smartSnap({ x: center.x + dx, y: center.y + dy }, [element.id], show);
     return moveElement(element, target.x - center.x, target.y - center.y, pageBounds);
   };
   const place = (raw: DrawingPosition, origin = start) => {
     if (!data) return;
+    if (
+      tapToPlace &&
+      (raw.x < pageBounds.x ||
+        raw.x > pageBounds.x + pageBounds.width ||
+        raw.y < pageBounds.y ||
+        raw.y > pageBounds.y + pageBounds.height)
+    )
+      return;
     if (
       data.elements.length >= 600 &&
       tool !== 'select' &&
@@ -1122,7 +1142,7 @@ export function DrawingEditor({
       setMessage('Limite de 600 elementos nesta prancha. Crie outra prancha para continuar.');
       return;
     }
-    const p = smartSnap(snapPosition(raw, data.grid), [], false);
+    const p = tapToPlace ? raw : smartSnap(snapPosition(raw, data.grid), [], false);
     if (tool === 'hatch') {
       const corners = [...hatchCorners, p];
       if (corners.length < 3) {
@@ -1175,12 +1195,14 @@ export function DrawingEditor({
       return;
     }
     if (tool === 'point') {
-      if (pointTarget === 'new') {
+      const reused = pointTarget === 'new' && !newNumber?.trim() ? automaticPoint.point : undefined;
+      const target = reused ? pointKey(reused) : pointTarget;
+      if (target === 'new') {
         if (!canEditPoints) {
           setMessage('Selecione um ponto já cadastrado para marcar.');
           return;
         }
-        const number = newNumber?.trim() || nextPointNumber(points);
+        const number = newNumber?.trim() || automaticPoint.number;
         if (
           points.some((p) => p.number.trim().toLocaleUpperCase() === number.toLocaleUpperCase())
         ) {
@@ -1207,12 +1229,9 @@ export function DrawingEditor({
         setNewNumber(undefined);
         return;
       }
-      if (data.elements.some((e) => e.type === 'point' && e.reportPointId === pointTarget)) {
-        const existing = data.elements.find(
-          (e) => e.type === 'point' && e.reportPointId === pointTarget,
-        );
-        if (existing?.type !== 'point') return;
-        updateElement(moveElement(existing, p.x - existing.x, p.y - existing.y));
+      const existing = data.elements.find((e) => e.type === 'point' && e.reportPointId === target);
+      if (existing?.type === 'point') {
+        updateElement(moveElement(existing, p.x - existing.x, p.y - existing.y, pageBounds));
         if (canEditPoints) setPointTarget('new');
         setNewNumber(undefined);
         setMessage(
@@ -1225,17 +1244,19 @@ export function DrawingEditor({
       add({
         id: drawingId(),
         type: 'point',
-        reportPointId: pointTarget,
+        reportPointId: target,
         ...p,
       });
-      const next = unplacedPoints.find((point) => pointKey(point) !== pointTarget);
-      setPointTarget(next ? pointKey(next) : canEditPoints ? 'new' : pointTarget);
+      const next = canEditPoints
+        ? undefined
+        : unplacedPoints.find((point) => pointKey(point) !== target);
+      setPointTarget(next ? pointKey(next) : canEditPoints ? 'new' : target);
       setNewNumber(undefined);
       setMessage(
         next
           ? `Ponto marcado. Agora toque para posicionar o ponto ${next.number}.`
           : canEditPoints
-            ? 'Ponto marcado. Continue tocando para criar os próximos números.'
+            ? 'Ponto marcado. Toque para marcar o próximo.'
             : 'Ponto marcado. Use Alterar para escolher outro ponto.',
       );
       return;
@@ -1899,7 +1920,14 @@ export function DrawingEditor({
         );
         return;
       }
-      if (!editable || tool === 'pan' || (g.selectionOnly && !g.original)) {
+      if (tapToPlace && Math.hypot(state.dx, state.dy) >= drawingDragThreshold)
+        g.drawingStarted = true;
+      if (
+        !editable ||
+        tool === 'pan' ||
+        (g.selectionOnly && !g.original) ||
+        (tapToPlace && g.drawingStarted)
+      ) {
         setView({
           ...g.view,
           x: g.view.x - (state.dx / g.width) * g.view.w,
@@ -2133,8 +2161,13 @@ export function DrawingEditor({
         );
         // A drag is a complete segment. A new drag always starts under the finger.
         setStart(undefined);
-      } else if (tool !== 'select' && tool !== 'pan' && Math.hypot(state.dx, state.dy) < 12)
-        place(clampPosition(g.start));
+      } else if (
+        tool !== 'select' &&
+        tool !== 'pan' &&
+        !g.drawingStarted &&
+        Math.hypot(state.dx, state.dy) < (tapToPlace ? drawingDragThreshold : 12)
+      )
+        place(tapToPlace ? g.start : clampPosition(g.start));
       gesture.current = undefined;
       setSnapGuide(undefined);
       setDraftElement(undefined);
@@ -2197,7 +2230,8 @@ export function DrawingEditor({
       zoomDrawingAt(old, width, height, { x: width / 2, y: height / 2 }, 1 / factor),
     );
   const colorSource = useCallback(
-    () => (data ? drawingSvg(data, points, { images: resolvedImages }) : ''),
+    () =>
+      data ? drawingSvg(data, points, { images: resolvedImages, pointStatusColors: false }) : '',
     [data, points, resolvedImages],
   );
   const preview = useMemo(() => {
@@ -2447,29 +2481,6 @@ export function DrawingEditor({
   const canvas = (
     <View
       testID="drawing-canvas"
-      onLayout={(e) => {
-        setWidth(e.nativeEvent.layout.width);
-        setHeight(e.nativeEvent.layout.height);
-        const previous = lastCanvasLayout.current;
-        const needsFit =
-          !previous || previous.expanded !== expanded || previous.width !== screen.width;
-        lastCanvasLayout.current = { expanded, width: screen.width };
-        if (expanded && needsFit) {
-          if (data?.page === 'portrait') {
-            setView(
-              fitDrawingPageView(data, e.nativeEvent.layout.width, e.nativeEvent.layout.height),
-            );
-            return;
-          }
-          const fitWidth =
-            (800 * e.nativeEvent.layout.width) / Math.max(1, e.nativeEvent.layout.height);
-          const w =
-            annotationMode && !imageUris
-              ? Math.max(150, Math.min(1000, fitWidth))
-              : Math.max(1000, fitWidth);
-          setView({ x: (1000 - w) / 2, y: (800 - w * 0.8) / 2, w, h: w * 0.8 });
-        }
-      }}
       style={{
         width: '100%',
         ...(expanded
@@ -2491,6 +2502,26 @@ export function DrawingEditor({
       <View
         ref={setSurface}
         {...pan.panHandlers}
+        onLayout={({ nativeEvent: { layout } }) => {
+          if (layout.width <= 0 || layout.height <= 0) return;
+          setWidth(layout.width);
+          setHeight(layout.height);
+          const previous = lastCanvasLayout.current;
+          const needsFit =
+            !previous || previous.expanded !== expanded || previous.width !== screen.width;
+          lastCanvasLayout.current = { expanded, width: screen.width };
+          if (!expanded || !needsFit) return;
+          if (data?.page === 'portrait') {
+            setView(fitDrawingPageView(data, layout.width, layout.height));
+            return;
+          }
+          const fitWidth = (800 * layout.width) / Math.max(1, layout.height);
+          const w =
+            annotationMode && !imageUris
+              ? Math.max(150, Math.min(1000, fitWidth))
+              : Math.max(1000, fitWidth);
+          setView({ x: (1000 - w) / 2, y: (800 - w * 0.8) / 2, w, h: w * 0.8 });
+        }}
         accessibilityRole="image"
         accessibilityLabel="Área de desenho técnico"
         style={
@@ -3054,8 +3085,8 @@ export function DrawingEditor({
     <>
       {pointTarget === 'new' && canEditPoints && (
         <Field
-          label="Número do novo ponto"
-          value={newNumber ?? nextPointNumber(points)}
+          label="Número do ponto"
+          value={newNumber ?? automaticPoint.number}
           selectTextOnFocus
           hint="Você pode mudar o número. Depois, toque no desenho para marcar."
           onChangeText={setNewNumber}
@@ -3081,7 +3112,7 @@ export function DrawingEditor({
         value={pointTarget}
         clearable={false}
         options={[
-          ...(canEditPoints ? [{ value: 'new', label: 'Criar ponto numerado' }] : []),
+          ...(canEditPoints ? [{ value: 'new', label: 'Numeração automática' }] : []),
           ...points
             .filter((p) => pointKey(p))
             .map((p) => ({
@@ -3128,8 +3159,32 @@ export function DrawingEditor({
         onChangeText={setText}
         maxLength={300}
         multiline
-        placeholder={'Ex.: TQ\nÁGUA IONIZADA'}
+        placeholder={'Ex.: Tubulação 4"'}
       />
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <Button
+          title='Adicionar "'
+          secondary
+          small
+          disabled={text.length >= 300}
+          onPress={() => setText((value) => (value.length < 300 ? value + '"' : value))}
+        />
+        {!!text.trim() && (
+          <Text
+            accessibilityLabel="Prévia do texto"
+            style={{
+              flex: 1,
+              fontSize: textSize,
+              color: textColor,
+              backgroundColor: '#FFF',
+              padding: 8,
+              borderRadius: 6,
+            }}
+          >
+            {text}
+          </Text>
+        )}
+      </View>
       <Numeric label="Tamanho do texto" value={textSize} min={10} max={40} onChange={setTextSize} />
       <Text style={styles.label}>Cor do texto</Text>
       <DrawingColorChoices value={textColor} onChange={setTextColor} />
@@ -3227,7 +3282,7 @@ export function DrawingEditor({
                     }}
                   >
                     <View pointerEvents="none">
-                      <SvgXml
+                      <DrawingSvgPreview
                         xml={drawingSymbolPreview(item.code, t.colors.text)}
                         width={42}
                         height={42}
@@ -3738,13 +3793,7 @@ export function DrawingEditor({
           const keys = [
             ...new Set(
               data.elements.flatMap((element) =>
-                element.type === 'point'
-                  ? [element.reportPointId]
-                  : element.type === 'marker'
-                    ? points
-                        .filter((point) => point.number.trim() === element.number.trim())
-                        .map(pointKey)
-                    : [],
+                element.type === 'point' ? [element.reportPointId] : [],
               ),
             ),
           ];
@@ -3856,14 +3905,18 @@ export function DrawingEditor({
             elements: data.elements.filter((e) => e.id !== removingPoint.elementId),
           });
         setRemovingPoint(undefined);
-        setSelected('');
+        setPointTarget('new');
+        setNewNumber(undefined);
+        finishSelection();
       }}
       onClose={() => setRemovingPoint(undefined)}
       onConfirm={() => {
         if (removingPoint && canEditPoints && onRemovePoint(removingPoint.key)) {
           setHistory([]);
           setFuture([]);
-          setSelected('');
+          setPointTarget('new');
+          setNewNumber(undefined);
+          finishSelection();
           resetGesture();
         }
         setRemovingPoint(undefined);
@@ -3995,13 +4048,14 @@ export function DrawingEditor({
     setTextPosition(undefined);
   };
   const pointToMark = points.find((point) => pointKey(point) === pointTarget);
+  const pointNumberToMark = pointToMark?.number ?? (newNumber?.trim() || automaticPoint.number);
   const entryControls =
     editable && !editingSelection && (tool === 'point' || tool === 'text') ? (
       <View style={{ padding: 6, gap: 6 }}>
         <Button
           title={
             tool === 'point'
-              ? `Marcar ponto ${pointToMark?.number ?? newNumber ?? nextPointNumber(points)} · Alterar`
+              ? `Marcar ponto ${pointNumberToMark} · Alterar`
               : text.trim()
                 ? 'Texto pronto · Editar'
                 : 'Escrever texto'
@@ -4068,7 +4122,7 @@ export function DrawingEditor({
         />
       }
     >
-      <View style={{ padding: 16, gap: 14 }}>
+      <View style={{ gap: 14 }}>
         {entry === 'text' ? textEntry : pointEntry}
         {entry === 'point' && canEditPoints && (
           <Button
@@ -4960,9 +5014,6 @@ export function DrawingEditor({
                     onPress={() => setClearMode('points')}
                   />
                 )}
-                <Text style={[styles.muted, { fontSize: 11 }]}>
-                  Azul: pendente · Verde: aceitável · Vermelho: não aceitável
-                </Text>
               </View>
             </View>
             {editable &&
@@ -5098,7 +5149,9 @@ export function DrawingEditor({
                     : selectedElement.type === 'text'
                       ? 'Texto selecionado'
                       : 'Elemento selecionado'
-                : (tools.find((item) => item.id === tool)?.name ?? 'Desenho')
+                : tool === 'point' && (canEditPoints || pointToMark)
+                  ? `Marcar ponto ${pointNumberToMark}`
+                  : (tools.find((item) => item.id === tool)?.name ?? 'Desenho')
           }
           hint={
             (tools.find((item) => item.id === tool)?.hint ?? '') +

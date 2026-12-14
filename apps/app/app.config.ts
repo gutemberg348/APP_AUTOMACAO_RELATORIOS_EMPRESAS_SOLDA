@@ -8,7 +8,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     throw new Error('WELDCOSTA_ANDROID_VERSION_CODE deve ser um inteiro de 1 a 2100000000.');
   return {
     ...config,
-    name: config.name ?? 'Weldcosta Inspeções',
+    name: config.name ?? 'WELDSOLDA APP',
     slug: config.slug ?? 'weldcosta-system',
     android: { ...config.android, versionCode, softwareKeyboardLayoutMode: 'resize' },
   };

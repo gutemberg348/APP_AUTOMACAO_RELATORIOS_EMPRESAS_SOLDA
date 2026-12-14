@@ -14,6 +14,7 @@ import {
 import type { Report, ReportPoint, ReportSigner } from '@weldcosta/shared';
 import {
   nextPointNumber,
+  isVisualWeldReport,
   lpWeldGroups,
   lpWeldLabel,
   pointKey,
@@ -37,6 +38,7 @@ import { DateField } from '../../components/date-field';
 import { PickerSheet } from '../../components/picker-sheet';
 import { Icon } from '../../components/icon';
 import { PointPhotos } from './point-photos';
+import { WeldPhotoBatch } from './weld-photo-batch';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { usePageScroll } from '../../components/page-scroll';
 import { emptyPhotoDrafts, useReportPhotoDrafts } from './report-photo-drafts';
@@ -112,6 +114,7 @@ export function ReportPoints({
   drawings,
   canEditDrawings,
   onDrawingsChange,
+  setValue,
 }: {
   control: Control<ReportFormValues>;
   code: string;
@@ -127,6 +130,7 @@ export function ReportPoints({
   drawings: ReportDrawing[];
   canEditDrawings: boolean;
   onDrawingsChange(drawings: ReportDrawing[]): void;
+  setValue: UseFormSetValue<ReportFormValues>;
 }) {
   const { tokens: t, styles } = useTheme();
   const [expandedPoint, setExpandedPoint] = useState<number | null>(0);
@@ -386,6 +390,38 @@ export function ReportPoints({
         }
       />
       <Notice error={error} />
+      {(penetrant || isVisualWeldReport(code)) && (
+        <WeldPhotoBatch
+          welds={groups.flatMap((group) => {
+            const point = values[group.index]!;
+            const key = pointKey(point);
+            return key && point.number.trim()
+              ? [
+                  {
+                    key,
+                    number: point.number,
+                    label: `${penetrant && group.memberIndexes.length > 1 ? 'Soldas' : 'Solda'} ${group.number}`,
+                    photoCount: photoCount(key),
+                    dimension: point.data?.dimension,
+                  },
+                ]
+              : [];
+          })}
+          withDimensions={!penetrant}
+          available={editable && canUploadPhotos}
+          draftKey={photoDraftKey}
+          reportId={report?.id}
+          projectId={report?.projectId ?? projectId}
+          onPickingChange={onPickingChange}
+          onDimensionsChange={(dimensions) => {
+            for (const [index, point] of values.entries()) {
+              const dimension = dimensions.get(pointKey(point));
+              if (dimension !== undefined && dimension !== (point.data?.dimension ?? ''))
+                setValue(`points.${index}.data.dimension`, dimension, { shouldDirty: true });
+            }
+          }}
+        />
+      )}
       {editable && (
         <View style={{ gap: 10 }}>
           <View style={[styles.row, { justifyContent: 'space-between' }]}>
