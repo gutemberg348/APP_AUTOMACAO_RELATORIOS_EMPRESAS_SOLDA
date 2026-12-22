@@ -22,8 +22,9 @@ import { render as lp } from '../../src/modules/pdf/templates/reports/lp';
 import { render as th } from '../../src/modules/pdf/templates/reports/hydrostatic';
 import { render as me } from '../../src/modules/pdf/templates/reports/thickness';
 import { render as rdo } from '../../src/modules/pdf/templates/reports/rdo';
+import { render as personalized } from '../../src/modules/pdf/templates/reports/personalized';
 import type { PdfReport } from '../../src/modules/pdf/templates/reports/layout';
-const renderers = { EVS: evs, EVD: evs, LP: lp, TH: th, ME: me, RDO: rdo };
+const renderers = { EVS: evs, EVD: evs, LP: lp, TH: th, ME: me, RDO: rdo, PERS: personalized };
 
 it('applies a saved order to inspection only and appends steps missing from an older order', () => {
   const sectionOrder = ['points', 'drawings', 'signatures', 'conclusion'];

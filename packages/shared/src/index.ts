@@ -7,6 +7,7 @@ export * from './lp-weld-groups';
 export * from './report-defaults';
 export * from './types';
 export * from './drawings';
+export * from './drawing-transfer';
 export * from './drawing-image-layout';
 export * from './drawing-sketch';
 export * from './drawing-eraser';

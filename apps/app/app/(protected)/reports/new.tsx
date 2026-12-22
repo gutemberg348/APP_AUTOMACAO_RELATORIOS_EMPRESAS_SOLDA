@@ -7,7 +7,9 @@ import { View, Text, Pressable } from 'react-native';
 import {
   buildReportDefaults,
   isVisualWeldReport,
+  personalizedReportCode,
   type ReportType,
+  type ReportSectionId,
   type Paginated,
   type Project,
 } from '@weldcosta/shared';
@@ -33,6 +35,7 @@ import { EntityPicker } from '../../../components/entity-picker';
 import { SelectTrigger } from '../../../components/select-field';
 import { ReportForm } from '../../../features/reports/report-form';
 import { ReportProgress } from '../../../features/reports/report-progress';
+import { PersonalizedPageSelection } from '../../../features/reports/personalized-page-selection';
 
 const descriptions: Record<string, { icon: IconName; text: string }> = {
   EVS: { icon: 'eye', text: 'Identificação, processo e critérios de inspeção.' },
@@ -41,6 +44,10 @@ const descriptions: Record<string, { icon: IconName; text: string }> = {
   TH: { icon: 'tool', text: 'Dados do teste, equipamento e manômetro.' },
   ME: { icon: 'edit', text: 'Espessura de projeto e identificação do equipamento.' },
   RDO: { icon: 'calendar', text: 'Registro diário e observações de campo.' },
+  [personalizedReportCode]: {
+    icon: 'layers',
+    text: 'Escolha as páginas e a ordem do seu relatório.',
+  },
 };
 export default function NewReport() {
   const { tokens: t, styles } = useTheme();
@@ -49,7 +56,8 @@ export default function NewReport() {
     [projectId, setProjectId] = useState(params.projectId ?? ''),
     [typeId, setTypeId] = useState(''),
     [formRevision, setFormRevision] = useState(0);
-  const [stage, setStage] = useState<'context' | 'type' | 'form'>('context');
+  const [stage, setStage] = useState<'context' | 'type' | 'pages' | 'form'>('context');
+  const [pages, setPages] = useState<ReportSectionId[]>([]);
   const changeContext = (action: () => void) =>
     requestNavigation(() => {
       setFormRevision((value) => value + 1);
@@ -61,6 +69,9 @@ export default function NewReport() {
     queryFn: () => api<Paginated<ReportType>>('/report-types?limit=100&sortBy=name&sortOrder=asc'),
   });
   const type = query.data?.items.find((item) => item.id === typeId);
+  const types = [...(query.data?.items ?? [])].sort(
+    (a, b) => Number(a.code === personalizedReportCode) - Number(b.code === personalizedReportCode),
+  );
   const context = useQuery({
     queryKey: ['report-context', projectId],
     queryFn: () => api<Project>('/projects/' + projectId),
@@ -78,14 +89,18 @@ export default function NewReport() {
           ? 'Selecione a empresa e depois a obra para continuar.'
           : stage === 'type'
             ? 'Escolha o modelo para abrir o preenchimento.'
-            : 'Preencha a inspeção e salve o rascunho.'
+            : stage === 'pages'
+              ? undefined
+              : 'Preencha o relatório e salve o rascunho.'
       }
       eyebrow={
         stage === 'context'
           ? 'Passo 1 de 2 / Empresa e obra'
           : stage === 'type'
             ? 'Passo 2 de 2 / Tipo de relatório'
-            : 'Novo relatório / Preenchimento'
+            : stage === 'pages'
+              ? 'Novo relatório / Personalizado'
+              : 'Novo relatório / Preenchimento'
       }
       action={
         stage !== 'form' ? (
@@ -224,12 +239,13 @@ export default function NewReport() {
                 />
               )}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-                {query.data?.items.map((item) => {
+                {types.map((item) => {
                   const meta = descriptions[item.code] ?? {
                     icon: 'report' as const,
                     text: 'Campos específicos para este tipo de inspeção.',
                   };
                   const selected = typeId === item.id;
+                  const personalized = item.code === personalizedReportCode;
                   return (
                     <Pressable
                       accessibilityRole="button"
@@ -240,12 +256,12 @@ export default function NewReport() {
                       onPress={() => {
                         changeContext(() => {
                           setTypeId(item.id);
-                          setStage('form');
+                          setStage(personalized ? 'pages' : 'form');
                         });
                       }}
                       style={({ pressed }) => ({
                         flexGrow: 1,
-                        flexBasis: '28%',
+                        flexBasis: personalized ? '100%' : '28%',
                         minWidth: 220,
                         borderWidth: 1,
                         borderColor: selected ? t.colors.selectionBorder : t.colors.line,
@@ -271,7 +287,13 @@ export default function NewReport() {
                           background={selected ? t.colors.blueSoft : t.colors.soft}
                           color={selected ? t.colors.blue : t.colors.muted}
                         />
-                        <Badge label={item.code} tone={selected ? 'blue' : 'neutral'} dot={false} />
+                        {!personalized && (
+                          <Badge
+                            label={item.code}
+                            tone={selected ? 'blue' : 'neutral'}
+                            dot={false}
+                          />
+                        )}
                       </View>
                       <Text
                         style={{ fontFamily: t.fonts.bold, fontSize: 14, color: t.colors.text }}
@@ -294,6 +316,28 @@ export default function NewReport() {
               </View>
             </View>
           )}
+          {stage === 'pages' && (
+            <Card>
+              <PanelHeader
+                title="Monte seu relatório"
+                subtitle="Cada página entra na ordem em que você escolher. Use as setas para ajustar."
+                icon="layers"
+              />
+              <PersonalizedPageSelection value={pages} onChange={setPages} />
+              <Button
+                title={pages.length ? 'Continuar para preenchimento' : 'Começar com páginas extras'}
+                iconRight="arrow-right"
+                secondary={!pages.length}
+                onPress={() => setStage('form')}
+              />
+              <Button
+                title="Voltar aos modelos"
+                variant="ghost"
+                icon="arrow-left"
+                onPress={() => setStage('type')}
+              />
+            </Card>
+          )}
           {stage === 'form' && <ReportProgress />}
           {stage === 'form' &&
             (type && resolvedCompany && projectId && context.isPending ? (
@@ -306,6 +350,7 @@ export default function NewReport() {
                 projectId={projectId}
                 project={context.data}
                 initialData={buildReportDefaults(type.code, context.data, context.data.company)}
+                initialPages={type.code === personalizedReportCode ? pages : undefined}
                 initialTitle={
                   isVisualWeldReport(type.code)
                     ? context.data.name

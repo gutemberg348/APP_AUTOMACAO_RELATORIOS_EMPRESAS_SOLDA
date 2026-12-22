@@ -1,3 +1,5 @@
+import { personalizedReportCode } from './enums';
+
 export interface ReportField {
   path: string;
   label: string;
@@ -174,5 +176,11 @@ export const reportSections: Record<string, ReportSection[]> = {
       title: 'Observação',
       fields: [field('observation', 'Observação', 'long'), field('visa', 'Visto (opcional)')],
     },
+  ],
+  [personalizedReportCode]: [
+    { title: 'Capa', fields: identity.slice(0, 2) },
+    { title: 'Informações', fields: identity.slice(2) },
+    { title: 'Dados do ensaio', fields: welding },
+    conclusion,
   ],
 };

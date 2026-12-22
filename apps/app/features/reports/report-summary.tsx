@@ -8,6 +8,7 @@ import { formatDate } from '../../utils/format';
 import { ReportMediaPanel } from './report-media';
 import { DrawingPreview } from './drawing-editor';
 import { useDrawingImages } from './drawing-images';
+import { DrawingTransferActions, reportDrawingSheets } from './drawing-transfer-actions';
 const results: Record<string, string> = {
   APPROVED: 'Aprovado',
   REJECTED: 'Reprovado',
@@ -27,6 +28,7 @@ function read(data: Record<string, unknown>, path: string): unknown {
 export function ReportSummary({ report }: { report: Report }) {
   const { images } = useDrawingImages(report.id, report.media);
   const { tokens: t, styles } = useTheme();
+  const drawings = reportDrawingSheets(report);
   const sections = reportSections[report.reportType.code] ?? [
     {
       title: 'Dados específicos',
@@ -162,6 +164,16 @@ export function ReportSummary({ report }: { report: Report }) {
       <Card>
         <ReportMediaPanel report={report} />
       </Card>
+      {!!drawings.length && (
+        <View style={styles.row}>
+          <DrawingTransferActions
+            reportId={report.id}
+            media={report.media}
+            uris={images}
+            exports={drawings}
+          />
+        </View>
+      )}
       {(report.drawings ?? []).map((drawing, index) => (
         <Card key={drawing.id ?? index}>
           <PanelHeader

@@ -58,11 +58,11 @@ describe('Optional LP test photo sheets', () => {
   );
 
   it.each(reportTypeCodes)(
-    'adds the optional section after drawings only in LP, checking %s',
+    'offers the optional gallery in the models that support it, checking %s',
     (code) => {
       const sections = reportFormSections(code, reportSections[code]!);
       const index = sections.findIndex((s) => s.content === 'testPhotos');
-      if (code === 'LP') {
+      if (code === 'LP' || code === 'PERS') {
         expect(index).toBe(sections.findIndex((s) => s.content === 'drawings') + 1);
         expect(sections[index]?.title).toBe('Fotos do ensaio');
       } else if (code === 'TH' || code === 'ME') {

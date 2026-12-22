@@ -21,6 +21,8 @@ import {
   validateSpecificData,
   buildReportDefaults,
   isVisualWeldReport,
+  personalizedReportCode,
+  personalizedReportLayout,
   type VisualInspectionRecord,
   pointKey,
   lpWeldGroups,
@@ -62,6 +64,7 @@ import { CustomReportPagesEditor } from './custom-report-pages-editor';
 import type { CustomReportPage } from '@weldcosta/shared';
 import { reportSectionId, withoutReportLayout, type ReportSectionId } from '@weldcosta/shared';
 import { ReportSectionsManager } from './report-sections-manager';
+import { PersonalizedPageSettings } from './personalized-page-selection';
 import { usePageScroll } from '../../components/page-scroll';
 import { prepareCurrentReportPdf } from './report-current-pdf';
 import { ReportActions } from './report-actions';
@@ -182,6 +185,7 @@ function ReportFormContent({
   onDirtyChange,
   initialData = {},
   initialTitle = '',
+  initialPages,
   project,
   offlineDraft,
 }: {
@@ -192,6 +196,7 @@ function ReportFormContent({
   onDirtyChange?(dirty: boolean): void;
   initialData?: Record<string, unknown>;
   initialTitle?: string;
+  initialPages?: ReportSectionId[];
   project?: Project;
   offlineDraft?: LocalReportDraft;
 }) {
@@ -302,6 +307,7 @@ function ReportFormContent({
       })),
     },
   ];
+  const personalized = type.code === personalizedReportCode;
   const {
     control,
     handleSubmit,
@@ -323,6 +329,7 @@ function ReportFormContent({
           ...(type.code === 'LP' ? { discontinuities: [] } : {}),
           ...(type.code === 'EVD' ? { inspectionType: 'EVS DIRETO', inspectionRecords: [] } : {}),
           ...withoutReportLayout(initialData),
+          ...(initialPages ? personalizedReportLayout(initialPages) : {}),
           ...(type.code === 'RDO' ? { date: todayISO(), inspector: user.name } : {}),
         },
         baseSections,
@@ -344,7 +351,7 @@ function ReportFormContent({
   const sections = allSections.filter(
     (s) => !Array.isArray(removedSections) || !removedSections.includes(reportSectionId(s)),
   );
-  const stages = [{ title: 'Inspeção' }, { title: 'Concluir' }];
+  const stages = [{ title: personalized ? 'Páginas' : 'Inspeção' }, { title: 'Concluir' }];
   const defaultSection =
     (step === 0 && hasCustomOrder
       ? undefined
@@ -654,6 +661,16 @@ function ReportFormContent({
     return `${filled} de ${section.fields.length} campos preenchidos · toque para conferir ou ajustar`;
   };
   const drawingEditable = !editingBusy && user.permissions.includes('drawing.edit');
+  const changeRemovedSections = (removed: ReportSectionId[]) => {
+    setValue('specificData.omittedSections', removed, { shouldDirty: true });
+    if (
+      allSections.some(
+        (section) =>
+          section.title === openSectionTitle && removed.includes(reportSectionId(section)),
+      )
+    )
+      setOpenSectionTitle(undefined);
+  };
   const reapplyDefaults = () => {
     const source = report
       ? buildReportDefaults(type.code, report.project, report.company)
@@ -1072,9 +1089,13 @@ function ReportFormContent({
       <TransferOverlay progress={transferProgress} />
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <View style={{ gap: 4, flex: 1 }}>
-          <Text style={[styles.text, { fontFamily: t.fonts.bold }]}>Inspecione e conclua</Text>
+          <Text style={[styles.text, { fontFamily: t.fonts.bold }]}>
+            {personalized ? 'Relatório personalizado' : 'Inspecione e conclua'}
+          </Text>
           <Text style={styles.muted}>
-            Os dados da obra já estão preenchidos. Registre os pontos e depois o resultado.
+            {personalized
+              ? 'Preencha as páginas escolhidas para este relatório.'
+              : 'Os dados da obra já estão preenchidos. Registre os pontos e depois o resultado.'}
           </Text>
         </View>
         <Badge label={type.code} tone="blue" dot={false} />
@@ -1285,30 +1306,35 @@ function ReportFormContent({
       </Card>
       <Card style={{ padding: 8 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <ReportSectionsManager
-            sections={allSections}
-            removed={(Array.isArray(removedSections) ? removedSections : []) as ReportSectionId[]}
-            hasCustomOrder={hasCustomOrder}
-            canRemove={canEditPath('specificData.omittedSections')}
-            canReorder={canEditPath('specificData.sectionOrder')}
-            disabled={editingBusy}
-            buttonStyle={sectionActionStyle}
-            onNavigate={openSection}
-            onOrderChange={(order) =>
-              setValue('specificData.sectionOrder', order, { shouldDirty: true })
-            }
-            onRemovedChange={(removed) => {
-              setValue('specificData.omittedSections', removed, { shouldDirty: true });
-              if (
-                allSections.some(
-                  (section) =>
-                    section.title === openSectionTitle &&
-                    removed.includes(reportSectionId(section)),
-                )
-              )
-                setOpenSectionTitle(undefined);
-            }}
-          />
+          {personalized ? (
+            <PersonalizedPageSettings
+              value={sections.map(reportSectionId)}
+              disabled={
+                !canEdit('specificData.omittedSections') || !canEdit('specificData.sectionOrder')
+              }
+              buttonStyle={sectionActionStyle}
+              onChange={(pages) => {
+                const layout = personalizedReportLayout(pages);
+                setValue('specificData.sectionOrder', layout.sectionOrder, { shouldDirty: true });
+                changeRemovedSections(layout.omittedSections);
+              }}
+            />
+          ) : (
+            <ReportSectionsManager
+              sections={allSections}
+              removed={(Array.isArray(removedSections) ? removedSections : []) as ReportSectionId[]}
+              hasCustomOrder={hasCustomOrder}
+              canRemove={canEditPath('specificData.omittedSections')}
+              canReorder={canEditPath('specificData.sectionOrder')}
+              disabled={editingBusy}
+              buttonStyle={sectionActionStyle}
+              onNavigate={openSection}
+              onOrderChange={(order) =>
+                setValue('specificData.sectionOrder', order, { shouldDirty: true })
+              }
+              onRemovedChange={changeRemovedSections}
+            />
+          )}
           <Controller
             control={control}
             name="specificData.customPages"
@@ -1565,8 +1591,9 @@ function ReportFormContent({
             {photoCount === 1 ? 'foto' : 'fotos'}
           </Text>
           <Text style={styles.muted}>
-            Informe o resultado observado. Após salvar, a prévia em PDF fica disponível; o PDF final
-            é liberado após a aprovação.
+            {personalized
+              ? 'Após salvar, você pode baixar a prévia do PDF. O PDF final é liberado após a aprovação.'
+              : 'Informe o resultado observado. Após salvar, a prévia em PDF fica disponível; o PDF final é liberado após a aprovação.'}
           </Text>
         </Card>
       )}

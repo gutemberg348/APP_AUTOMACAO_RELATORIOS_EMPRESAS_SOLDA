@@ -6,6 +6,7 @@ import { hydrostaticDraftSchema, hydrostaticSubmissionSchema } from './hydrostat
 import { thicknessDraftSchema, thicknessSubmissionSchema } from './thickness.schema';
 import { rdoDraftSchema, rdoSubmissionSchema } from './rdo.schema';
 import { customReportPagesSchema } from '../../custom-report-pages';
+import { personalizedReportCode } from '../../enums';
 import {
   omittedReportSectionsSchema,
   reportFieldVisible,
@@ -18,6 +19,7 @@ export const reportSchemaRegistry: Record<string, { draft: z.ZodType; submission
   TH: { draft: hydrostaticDraftSchema, submission: hydrostaticSubmissionSchema },
   ME: { draft: thicknessDraftSchema, submission: thicknessSubmissionSchema },
   RDO: { draft: rdoDraftSchema, submission: rdoSubmissionSchema },
+  [personalizedReportCode]: { draft: evsDraftSchema, submission: evsDraftSchema },
 };
 // Technical mandatory fields must be approved by Weldcosta, then configured per report type.
 export const reportConfigSchema = z

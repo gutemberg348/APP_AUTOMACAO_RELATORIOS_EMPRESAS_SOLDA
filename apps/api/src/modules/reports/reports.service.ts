@@ -251,10 +251,36 @@ async function saveCollections(
 }
 export class ReportsService {
   constructor(private pdf: PdfProvider = new PdfService()) {}
-  async list(query: ListQuery, user: CurrentUser) {
+  async list(query: ListQuery, user: CurrentUser, withDrawings = false) {
     const where: Prisma.ReportWhereInput = {
       deletedAt: null,
-      AND: [reportScope(user)],
+      AND: [
+        reportScope(user),
+        ...(withDrawings
+          ? [
+              {
+                OR: [
+                  { drawings: { some: {} } },
+                  {
+                    media: {
+                      some: {
+                        sectionKey: 'drawing',
+                        reportPointId: null,
+                        OR: [
+                          { clientUploadId: null },
+                          { clientUploadId: { not: { startsWith: 'drawing-image-' } } },
+                        ],
+                      },
+                    },
+                  },
+                  ...['drawing', 'calculation', 'blank'].map((kind) => ({
+                    specificData: { path: ['customPages'], array_contains: [{ kind }] },
+                  })),
+                ],
+              },
+            ]
+          : []),
+      ],
       companyId: query.companyId,
       projectId: query.projectId,
       reportTypeId: query.reportTypeId,

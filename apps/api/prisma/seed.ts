@@ -2,7 +2,12 @@ import { config } from 'dotenv';
 import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
-import { permissions, rolePermissions, userRoleLabels } from '@weldcosta/shared';
+import {
+  permissions,
+  personalizedReportCode,
+  rolePermissions,
+  userRoleLabels,
+} from '@weldcosta/shared';
 config({ path: '../../.env', quiet: true });
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -37,6 +42,7 @@ async function seed() {
     TH: 'Teste Hidrostático',
     ME: 'Medição de Espessura',
     RDO: 'Relatório Diário de Inspeção',
+    [personalizedReportCode]: 'Personalizado',
   };
   for (const [code, name] of Object.entries(types))
     await prisma.reportType.upsert({

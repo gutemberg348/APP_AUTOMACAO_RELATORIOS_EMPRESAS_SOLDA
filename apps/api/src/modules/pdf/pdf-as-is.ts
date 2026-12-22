@@ -15,6 +15,8 @@ import {
   signatureStrokePath,
   reportReviewWarnings,
   reportSections,
+  reportSectionVisible,
+  personalizedReportCode,
   type CurrentUser,
   customReportPages,
   isCustomPagePhoto,
@@ -239,7 +241,8 @@ export async function preparePdfAsIs(
         await (
           item.sectionKey === 'drawing' ||
             isCustomPagePhoto(item) ||
-            (original.reportType.code === 'LP' && item.sectionKey === 'test-photos')
+            (['LP', personalizedReportCode].includes(original.reportType.code) &&
+              item.sectionKey === 'test-photos')
             ? photoWithAnnotations
             : photoForPdf
         )(normalized, 'image/jpeg', item.annotations),
@@ -448,8 +451,9 @@ export async function preparePdfAsIs(
     signatures,
     signatureImages,
   } as PdfReport);
-  const printableGroups =
-    report.reportType.code === 'LP'
+  const printableGroups = !reportSectionVisible(report, 'points')
+    ? []
+    : report.reportType.code === 'LP'
       ? lpWeldGroups(report.points)
       : report.points.map((point, index) => ({
           index,

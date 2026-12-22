@@ -14,12 +14,17 @@ import { LocalStorageProvider } from '../../services/storage/local-storage-provi
 import { assertEditable } from './reports.policy';
 import { reportScope, projectScope } from '../../middlewares/access-scope';
 import { assertPhotoPoint, lockPhotoHash } from './reports.media-duplicates';
-import { customReportPages, photoAnnotationsSchema } from '@weldcosta/shared';
+import {
+  customReportPages,
+  personalizedReportCode,
+  photoAnnotationsSchema,
+} from '@weldcosta/shared';
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 7, fieldSize: 4 * 1024 * 1024 },
 });
 const storage = new LocalStorageProvider(env.STORAGE_PATH);
+const testPhotoReportCodes = new Set(['LP', 'TH', 'ME', personalizedReportCode]);
 function isCustomGalleryPhoto(specificData: unknown, uploadId?: string | null) {
   const [prefix, pageId] = uploadId?.split(':', 2) ?? [];
   return (
@@ -166,13 +171,13 @@ reportMediaRoutes.post(
         assertEditable(report.status, req.user!);
         if (
           input.sectionKey === 'test-photos' &&
-          !['LP', 'TH', 'ME'].includes(report.reportType?.code ?? '') &&
+          !testPhotoReportCodes.has(report.reportType?.code ?? '') &&
           !isCustomGalleryPhoto(report.specificData, input.clientUploadId)
         )
           throw new AppError(
             400,
             'INVALID_MEDIA_SECTION',
-            'Fotos do ensaio está disponível nos relatórios de Líquido Penetrante, Teste Hidrostático e Medição de Espessura.',
+            'Este modelo de relatório não tem uma seção de fotos do ensaio.',
           );
         if (
           input.reportPointId &&
@@ -351,13 +356,13 @@ reportMediaRoutes.patch('/:mediaId', requirePermission('media.upload'), async (r
     if (!item) throw new AppError(404, 'NOT_FOUND', 'Imagem não encontrada.');
     if (
       input.sectionKey === 'test-photos' &&
-      !['LP', 'TH', 'ME'].includes(report.reportType?.code ?? '') &&
+      !testPhotoReportCodes.has(report.reportType?.code ?? '') &&
       !isCustomGalleryPhoto(report.specificData, item.clientUploadId)
     )
       throw new AppError(
         400,
         'INVALID_MEDIA_SECTION',
-        'Fotos do ensaio está disponível nos relatórios de Líquido Penetrante, Teste Hidrostático e Medição de Espessura.',
+        'Este modelo de relatório não tem uma seção de fotos do ensaio.',
       );
     if (
       input.reportPointId &&

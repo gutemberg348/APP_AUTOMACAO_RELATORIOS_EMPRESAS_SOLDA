@@ -187,7 +187,7 @@ it.each(reportTypeCodes)(
       expect(prepared.body.data.warnings.join(' ')).toContain('broken.jpg');
       expect(html.includes('CURRENT UNSAVED TITLE')).toBe(true);
       expect(html.includes('CURRENT UNSAVED CONCLUSION')).toBe(true);
-      expect(html.includes('PUBLIC DRAWING')).toBe(true);
+      expect(html.includes('PUBLIC DRAWING')).toBe(code !== 'TH' && code !== 'ME');
       expect(html.includes('PRIVATE OBSERVATION')).toBe(false);
       expect(html.includes('PRIVATE HANDWRITING')).toBe(false);
       expect(html.includes('PRÉVIA')).toBe(false);

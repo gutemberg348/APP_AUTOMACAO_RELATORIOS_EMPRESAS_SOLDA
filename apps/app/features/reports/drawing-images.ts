@@ -36,7 +36,7 @@ export function drawingImageAspect(uri: string) {
   );
 }
 
-const readBlob = (blob: Blob) =>
+export const drawingImageDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -62,7 +62,9 @@ export function useDrawingImages(reportId?: string, media: ReportMedia[] = [], d
       void (async () => {
         for (const m of JSON.parse(entries) as { id: string; key: string }[]) {
           try {
-            const uri = await readBlob(await apiBlob('/reports/' + reportId + '/media/' + m.id));
+            const uri = await drawingImageDataUrl(
+              await apiBlob('/reports/' + reportId + '/media/' + m.id),
+            );
             if (active) setSaved((previous) => ({ ...previous, [m.key]: uri }));
           } catch (cause) {
             if (active) setError(cause);

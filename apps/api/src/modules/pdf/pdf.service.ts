@@ -1,4 +1,4 @@
-import { reportPdfName } from '@weldcosta/shared';
+import { personalizedReportCode, reportPdfName } from '@weldcosta/shared';
 import { randomUUID } from 'node:crypto';
 import { preparePdfAsIs, type PdfAsIsInput } from './pdf-as-is';
 import type { CurrentUser } from '@weldcosta/shared';
@@ -21,6 +21,7 @@ import { render as lp } from './templates/reports/lp';
 import { render as hydrostatic } from './templates/reports/hydrostatic';
 import { render as thickness } from './templates/reports/thickness';
 import { render as rdo } from './templates/reports/rdo';
+import { render as personalized } from './templates/reports/personalized';
 import { renderWithCustomPages } from './templates/reports/custom-pages';
 import { customReportPages, isCustomPagePhoto } from '@weldcosta/shared';
 const renderers: Record<string, (report: PdfReport, images: Map<string, string>) => string> = {
@@ -30,6 +31,7 @@ const renderers: Record<string, (report: PdfReport, images: Map<string, string>)
   TH: hydrostatic,
   ME: thickness,
   RDO: rdo,
+  [personalizedReportCode]: personalized,
 };
 export interface PdfProvider {
   generate(
@@ -235,7 +237,8 @@ export class PdfService implements PdfProvider {
           await (
             media.sectionKey === 'drawing' ||
               isCustomPagePhoto(media) ||
-              (report.reportType.code === 'LP' && media.sectionKey === 'test-photos')
+              (['LP', personalizedReportCode].includes(report.reportType.code) &&
+                media.sectionKey === 'test-photos')
               ? photoWithAnnotations
               : photoForPdf
           )(await this.storage.get(media.filePath), media.mimeType, media.annotations),

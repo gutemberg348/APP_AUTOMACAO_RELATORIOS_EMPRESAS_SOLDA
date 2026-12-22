@@ -17,8 +17,35 @@ export const reportSectionIds = [
   'discontinuities',
   'inspectionRecords',
   'data',
+  'cover',
 ] as const;
 export type ReportSectionId = (typeof reportSectionIds)[number];
+export const personalizedReportPages = [
+  { id: 'cover', title: 'Capa' },
+  { id: 'identification', title: 'Informações' },
+  { id: 'technical', title: 'Dados do ensaio' },
+  { id: 'drawings', title: 'Desenho técnico' },
+  { id: 'testPhotos', title: 'Fotos do ensaio' },
+  { id: 'points', title: 'Pontos de solda' },
+  { id: 'conclusion', title: 'Laudo' },
+  { id: 'signatures', title: 'Assinaturas' },
+] as const satisfies readonly { id: ReportSectionId; title: string }[];
+export function orderedPersonalizedPages(order: unknown) {
+  const positions = new Map(Array.isArray(order) ? order.map((id, i) => [id, i]) : []);
+  const unlisted = positions.size;
+  return [...personalizedReportPages].sort(
+    (a, b) => (positions.get(a.id) ?? unlisted) - (positions.get(b.id) ?? unlisted),
+  );
+}
+
+export function personalizedReportLayout(pages: readonly ReportSectionId[]) {
+  return {
+    sectionOrder: [...pages],
+    omittedSections: personalizedReportPages
+      .filter((page) => !pages.includes(page.id))
+      .map((page) => page.id),
+  };
+}
 export const omittedReportSectionsSchema = z
   .array(z.enum(reportSectionIds))
   .max(reportSectionIds.length)
@@ -33,7 +60,9 @@ export function reportSectionId(section: ReportSection & { content?: string }): 
   return (
     (
       {
+        Capa: 'cover',
         Identificação: 'identification',
+        Informações: 'identification',
         'Dados do ensaio': 'technical',
         'Dados gerais': 'generalData',
         'Materiais utilizados': 'materials',

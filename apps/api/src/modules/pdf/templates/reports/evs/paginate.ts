@@ -57,9 +57,13 @@ export function paginateEvs() {
     ['signatures', '.evs-signers'],
     ['data', '.rdo-repeated'],
   ];
-  const normalSheets = () =>
-    Array.from(document.querySelectorAll<HTMLElement>('.evs-sheet:not([data-custom-id])'));
-  for (const sheet of normalSheets()) {
+  const standardSheet = '.evs-sheet:not([data-custom-id])';
+  for (const sheet of document.querySelectorAll<HTMLElement>(standardSheet)) {
+    if (sheet.dataset.personalizedSection) {
+      for (const block of sheet.querySelector<HTMLElement>('.evs-flow')!.children)
+        (block as HTMLElement).dataset.reportSection = sheet.dataset.personalizedSection;
+      continue;
+    }
     for (const [id, selector] of stages)
       for (const block of sheet.querySelectorAll<HTMLElement>(selector))
         block.dataset.reportSection ??= id;
@@ -103,26 +107,29 @@ export function paginateEvs() {
     ME: ['identification', 'equipment', 'testPhotos', 'conclusion', 'signatures'],
     RDO: ['data', 'drawings', 'points', 'conclusion', 'signatures'],
   };
-  const lastStageBlock = (extra: HTMLElement) => {
-    const id = extra.dataset.customSection!;
-    const order = sectionOrder[extra.dataset.customReportType!] ?? [];
-    // An empty/removed optional stage has no printed block. Insert after the
-    // closest preceding stage instead of inventing a blank model page.
-    const preceding = [id, ...order.slice(0, Math.max(0, order.indexOf(id))).reverse()];
-    for (const candidate of preceding) {
-      const blocks = normalSheets().flatMap((sheet) =>
-        Array.from(sheet.querySelectorAll<HTMLElement>('[data-report-section]')),
+  // The callback is serialized into Chromium, so avoid transpiler helpers for nested functions.
+  const stageAnchors = {
+    lastBlock(extra: HTMLElement) {
+      const id = extra.dataset.customSection!;
+      const order = sectionOrder[extra.dataset.customReportType!] ?? [];
+      // Fall back to the closest preceding stage when the chosen stage is empty.
+      const preceding = [id, ...order.slice(0, Math.max(0, order.indexOf(id))).reverse()];
+      const blocks = Array.from(
+        document.querySelectorAll<HTMLElement>(standardSheet + ' [data-report-section]'),
       );
-      const block = blocks.filter((block) => block.dataset.reportSection === candidate).at(-1);
-      if (block) return block;
-    }
-    return undefined;
+      for (const candidate of preceding) {
+        const block = blocks.filter((block) => block.dataset.reportSection === candidate).at(-1);
+        if (block) return block;
+      }
+      return undefined;
+    },
   };
   const separated = new Set<string>();
   for (const extra of document.querySelectorAll<HTMLElement>(
     '[data-custom-position="afterSection"]',
   )) {
-    const block = lastStageBlock(extra);
+    if (extra.dataset.customReportType === 'PERS') continue;
+    const block = stageAnchors.lastBlock(extra);
     if (!block || separated.has(block.dataset.reportSection!)) continue;
     separated.add(block.dataset.reportSection!);
     const sheet = block.closest<HTMLElement>('.evs-sheet')!;
@@ -282,15 +289,15 @@ export function paginateEvs() {
     flow.style.gap = `${gap}px`;
   }
   // Position extras after pagination so a chosen model page includes continuation sheets.
-  const standard = Array.from(
-    document.querySelectorAll<HTMLElement>('.evs-sheet:not([data-custom-id])'),
-  );
+  const standard = Array.from(document.querySelectorAll<HTMLElement>(standardSheet));
   const extras = Array.from(document.querySelectorAll<HTMLElement>('.evs-sheet[data-custom-id]'));
   if (extras.length) {
     const before = new Map<number, HTMLElement[]>();
+    const personalized = new Map<string, number>();
     let identification = 0;
     standard.forEach((s, i) => {
       if (s.classList.contains('evs-identification')) identification = i;
+      if (s.dataset.personalizedSection) personalized.set(s.dataset.personalizedSection, i + 1);
     });
     let conclusion = standard.findIndex(
       (s) =>
@@ -309,7 +316,9 @@ export function paginateEvs() {
           ? 0
           : position === 'afterSection'
             ? (() => {
-                const block = lastStageBlock(extra);
+                if (extra.dataset.customReportType === 'PERS')
+                  return personalized.get(extra.dataset.customSection!) ?? standard.length;
+                const block = stageAnchors.lastBlock(extra);
                 return block ? standard.indexOf(block.closest<HTMLElement>('.evs-sheet')!) + 1 : 0;
               })()
             : position === 'afterIdentification'

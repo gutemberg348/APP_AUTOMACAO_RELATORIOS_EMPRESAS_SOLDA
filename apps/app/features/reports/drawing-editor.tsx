@@ -22,6 +22,7 @@ import { DrawingSvgPreview } from './drawing-svg-preview';
 import { nextDrawingPoint } from './drawing-point-number';
 import { DrawingWorkspace } from './drawing-workspace';
 import { DrawingSheetPositionPicker } from './drawing-sheet-position-picker';
+import { DrawingTransferActions } from './drawing-transfer-actions';
 import { insertDrawingSheet, moveDrawingSheet } from './drawing-sheet-order';
 import { DrawingSelectionPanel } from './drawing-selection-panel';
 import { DrawingSelectionQuickOptions } from './drawing-selection-quick-options';
@@ -2347,8 +2348,9 @@ export function DrawingEditor({
     selectionOpacity,
   ]);
   const [sheetPositionMode, setSheetPositionMode] = useState<'add' | 'move'>();
-  const insertSheet = (position: number) => {
+  const insertSheet = (position: number, imported?: DrawingData) => {
     if (!editable || value.length >= 12) return;
+    position = Math.max(0, Math.min(position, value.length));
     Keyboard.dismiss();
     let number = value.length + 1;
     while (value.some((d) => d.data.title === 'Desenho ' + String(number).padStart(2, '0')))
@@ -2357,7 +2359,7 @@ export function DrawingEditor({
       insertDrawingSheet(
         value,
         {
-          data: {
+          data: imported ?? {
             ...newDrawingData(),
             ...(reportPage ? { page: 'portrait' as const, grid: data?.grid ?? 'none' } : {}),
             title: 'Desenho ' + String(number).padStart(2, '0'),
@@ -2367,7 +2369,7 @@ export function DrawingEditor({
       ),
     );
     setIndex(position);
-    setTool('pencil');
+    setTool(imported ? 'select' : 'pencil');
     setSelected('');
     setStart(undefined);
     setSheetDetails(false);
@@ -2377,6 +2379,7 @@ export function DrawingEditor({
     setTraceEnd(undefined);
     gesture.current = undefined;
     setView({ x: 0, y: 0, w: 1000, h: 800 });
+    if (imported) setMessage('Desenho adicionado. Salve o relatório para sincronizar a cópia.');
   };
   const addSheet = () => {
     if (!editable || value.length >= 12 || annotationMode) return;
@@ -4808,6 +4811,29 @@ export function DrawingEditor({
         onCloseAnnotation={() => setNotesOpen(false)}
       />
     ) : null;
+  const transferActions = !annotationMode && photoDraftKey && (
+    <DrawingTransferActions
+      reportId={reportId}
+      media={media}
+      uris={resolvedImages}
+      exports={data ? [{ data, points }] : []}
+      target={{
+        sheets: value,
+        disabled: !editable,
+        canUploadImages,
+        draftKey: photoDraftKey,
+        onInsert: (position, drawing, photos) => {
+          insertSheet(position, drawing);
+          if (photos.length)
+            useReportPhotoDrafts.getState().update(photoDraftKey, (draft) => ({
+              ...draft,
+              projectId: projectId ?? draft.projectId,
+              photos: [...draft.photos, ...photos],
+            }));
+        },
+      }}
+    />
+  );
   const content = (
     <View style={{ gap: 18 }}>
       <PanelHeader
@@ -4859,6 +4885,7 @@ export function DrawingEditor({
           />
         )}
       </View>
+      {transferActions && <View style={styles.row}>{transferActions}</View>}
       {data && editable && (
         <View style={[styles.row, { alignSelf: 'flex-start' }]}>
           {!annotationMode && value.length > 1 && (
@@ -5287,6 +5314,7 @@ export function DrawingEditor({
                 {start && (
                   <Button title="Concluir traçado" small onPress={() => setStart(undefined)} />
                 )}
+                {data && transferActions}
               </ScrollView>
             </View>
           }

@@ -4,6 +4,7 @@ import {
   reportSectionVisible,
   reportFieldVisible,
   reportFieldSection,
+  personalizedReportCode,
   type ReportSectionId,
 } from '@weldcosta/shared';
 import { chunks, header, footer } from './evs';
@@ -16,6 +17,7 @@ export const titles: Record<string, string> = {
   TH: 'RELATÓRIO DE TESTE<br>HIDROSTÁTICO',
   ME: 'RELATÓRIO DE MEDIÇÃO<br>DE ESPESSURA',
   RDO: 'RELATÓRIO DIÁRIO<br>DE INSPEÇÃO',
+  [personalizedReportCode]: 'RELATÓRIO PERSONALIZADO',
 };
 export function value(data: unknown, path: string): unknown {
   return path
@@ -44,26 +46,37 @@ export function annotations(text: unknown, label = '', section?: ReportSectionId
     .join('');
 }
 export function cover(report: PdfReport) {
-  if (!reportSectionVisible(report, 'identification')) return '';
+  const personalized = report.reportType.code === personalizedReportCode;
+  if (!reportSectionVisible(report, personalized ? 'cover' : 'identification')) return '';
   const data = report.specificData as Record<string, unknown>;
+  const heading = personalized
+    ? chunks(report.title || report.project.name)
+        .map((part) => `<h1 class="evs-data-title">${escape(part)}</h1>`)
+        .join('')
+    : '';
   return sheet(
     report,
     titles[report.reportType.code]!,
-    ['client', report.reportType.code === 'TH' ? 'location' : 'factory']
-      .map((key) =>
-        chunks(data[key], 300)
-          .map(
-            (part, i) =>
-              `<div class="evs-cover-block"><b>${{ client: 'CLIENTE', location: 'LOCAL', factory: 'FÁBRICA' }[key]}${i ? ' (continuação)' : ''}:</b><p>${escape(part || '—')}</p></div>`,
-          )
-          .join(''),
-      )
-      .join(''),
+    heading +
+      ['client', report.reportType.code === 'TH' ? 'location' : 'factory']
+        .map((key) =>
+          chunks(data[key], 300)
+            .map(
+              (part, i) =>
+                `<div class="evs-cover-block"><b>${{ client: 'CLIENTE', location: 'LOCAL', factory: 'FÁBRICA' }[key]}${i ? ' (continuação)' : ''}:</b><p>${escape(part || '—')}</p></div>`,
+            )
+            .join(''),
+        )
+        .join(''),
     true,
     'evs-cover',
   );
 }
-export function identification(report: PdfReport, fields: [string, string][]) {
+export function identification(
+  report: PdfReport,
+  fields: [string, string][],
+  heading = titles[report.reportType.code]!,
+) {
   const hadFields = fields.length > 0;
   fields = fields.filter(([, key]) => reportFieldVisible(report, key));
   if (!fields.length && (hadFields || !reportSectionVisible(report, 'identification'))) return '';
@@ -89,7 +102,7 @@ export function identification(report: PdfReport, fields: [string, string][]) {
           .join(''),
       )
       .join('');
-  return sheet(report, titles[report.reportType.code]!, body, true, 'evs-identification');
+  return sheet(report, heading, body, true, 'evs-identification');
 }
 export function drawings(report: PdfReport, images: Map<string, string>) {
   if (!reportSectionVisible(report, 'drawings')) return '';
@@ -244,7 +257,7 @@ export function pointNotes(point: PdfReport['points'][number], includeDimensions
 export function photoRows(
   report: PdfReport,
   images: Map<string, string>,
-  mode: 'LP' | 'TH' | 'RDO',
+  mode: 'LP' | 'TH' | 'RDO' | typeof personalizedReportCode,
 ) {
   if (!reportSectionVisible(report, 'points')) return '';
   type Entry = { point?: PdfReport['points'][number]; image?: PdfReport['media'][number] };
@@ -282,7 +295,7 @@ export function photoRows(
         if (!entry || (!entry.point && !entry.image))
           return '<div class="reference-photo-cell"></div>';
         const data = (entry.point?.data ?? {}) as Record<string, unknown>;
-        return `<div class="reference-photo-cell">${entry.point ? `<div class="reference-photo-tab">${mode === 'LP' ? 'SOLDA' : 'PONTO'} Nº: <span>${escape(entry.point.number)}</span></div><div class="reference-photo-tab">DESCONT.: <span>${escape(String(data.discontinuity || '—').slice(0, 50))}</span> · ACEITÁVEL: <span>${acceptable(data)}</span></div>` : ''}<div class="reference-photo-image report-photo-frame">${entry.image ? `<img src="${images.get(entry.image.id) || ''}">` : 'Sem foto anexada'}</div></div>`;
+        return `<div class="reference-photo-cell">${entry.point ? `<div class="reference-photo-tab">${mode === 'LP' || mode === personalizedReportCode ? 'SOLDA' : 'PONTO'} Nº: <span>${escape(entry.point.number)}</span></div><div class="reference-photo-tab">DESCONT.: <span>${escape(String(data.discontinuity || '—').slice(0, 50))}</span> · ACEITÁVEL: <span>${acceptable(data)}</span></div>` : ''}<div class="reference-photo-image report-photo-frame">${entry.image ? `<img src="${images.get(entry.image.id) || ''}">` : 'Sem foto anexada'}</div></div>`;
       })
       .join('');
     html += `<div class="reference-photo-row">${band('IMAGENS DO ENSAIO')}<div class="reference-photo-columns">${cells}</div></div>`;

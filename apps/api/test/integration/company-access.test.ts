@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { app } from '../../src/app';
 import { prisma } from '../../src/prisma/client';
-import type { AuthSession, ManagedUser } from '@weldcosta/shared';
+import {
+  newCustomReportPage,
+  newDrawingData,
+  type AuthSession,
+  type ManagedUser,
+} from '@weldcosta/shared';
 
 const password = randomUUID(),
   sessions: Record<string, AuthSession> = {},
@@ -321,6 +326,24 @@ it('checks a number in the same work without blocking a duplicate report from be
     .set(auth('INSPECTOR'))
     .send({ number, version: first.body.data.version });
   expect(edited.status).toBe(200);
+});
+
+it('lists reusable drawing sources inside the current account scope', async () => {
+  for (const reportId of [inspectorReport, outsideReport])
+    await prisma.reportDrawing.create({ data: { reportId, data: newDrawingData() } });
+  await prisma.report.update({
+    where: { id: operatorReport },
+    data: { specificData: { customPages: [newCustomReportPage('calculation')] } },
+  });
+  const sources = async (role: string) => {
+    const response = await request(app).get('/reports/drawing-sources?search=ACL').set(auth(role));
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    return new Set(response.body.data.items.map((item: { id: string }) => item.id));
+  };
+  expect(await sources('ADMIN')).toEqual(new Set([inspectorReport, outsideReport, operatorReport]));
+  expect(await sources('INSPECTOR')).toEqual(new Set([inspectorReport, operatorReport]));
+  expect(await sources('OPERATOR')).toEqual(new Set([operatorReport]));
+  expect((await request(app).get('/reports/drawing-sources')).status).toBe(401);
 });
 
 it('allows only administrators to change company assignments and invalidates prior sessions', async () => {

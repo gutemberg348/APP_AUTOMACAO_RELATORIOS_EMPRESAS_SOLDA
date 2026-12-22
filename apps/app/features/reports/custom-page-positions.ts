@@ -2,17 +2,22 @@ import { reportSectionId, type CustomReportPage, type ReportSection } from '@wel
 
 type Section = ReportSection & { content?: string };
 export function customPagePositionOptions(sections: Section[], page: CustomReportPage) {
+  const selected = customPagePositionValue(page);
   const options = [
     { value: 'start', label: 'Início do relatório' },
     ...sections
-      .filter((section) => reportSectionId(section) !== 'signatures')
+      .filter(
+        (section, index) =>
+          reportSectionId(section) !== 'signatures' ||
+          index < sections.length - 1 ||
+          selected === 'section:signatures',
+      )
       .map((section) => ({
         value: 'section:' + reportSectionId(section),
         label: `Abaixo de: ${section.title === 'Laudo' ? 'Conclusão' : section.title === 'Dados' ? 'Informações' : section.title}`,
       })),
   ];
   options.push({ value: 'end', label: 'Final do relatório' });
-  const selected = customPagePositionValue(page);
   if (!options.some((option) => option.value === selected))
     options.unshift({
       value: selected,

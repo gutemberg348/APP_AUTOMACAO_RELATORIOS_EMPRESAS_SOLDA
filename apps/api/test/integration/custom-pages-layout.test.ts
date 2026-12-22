@@ -10,6 +10,7 @@ import {
   reportTypeCodes,
   reportSections,
   reportSectionId,
+  personalizedReportLayout,
 } from '@weldcosta/shared';
 import { reportFormSections } from '../../../app/features/reports/report-form-sections';
 import { renderWithCustomPages } from '../../src/modules/pdf/templates/reports/custom-pages';
@@ -18,6 +19,7 @@ import { render as lp } from '../../src/modules/pdf/templates/reports/lp';
 import { render as th } from '../../src/modules/pdf/templates/reports/hydrostatic';
 import { render as me } from '../../src/modules/pdf/templates/reports/thickness';
 import { render as rdo } from '../../src/modules/pdf/templates/reports/rdo';
+import { render as personalized } from '../../src/modules/pdf/templates/reports/personalized';
 import { paginateEvs } from '../../src/modules/pdf/templates/reports/evs/paginate';
 import { reportForPdf } from '../../src/modules/pdf/pdf-snapshot';
 import type { PdfReport } from '../../src/modules/pdf/templates/reports/layout';
@@ -33,7 +35,76 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => browser?.close());
-const templates = { EVS: evs, EVD: evs, LP: lp, TH: th, ME: me, RDO: rdo };
+const templates = { EVS: evs, EVD: evs, LP: lp, TH: th, ME: me, RDO: rdo, PERS: personalized };
+
+it('prints a personalized report with only the selected pages, in the order saved in the app', async () => {
+  const report = {
+    number: '023',
+    title: 'LINHA DE VAPOR',
+    reportType: { code: 'PERS' },
+    company: { name: 'CLIENTE QA' },
+    project: { name: 'OBRA QA' },
+    specificData: {
+      ...personalizedReportLayout(['cover', 'drawings', 'signatures']),
+      client: 'CLIENTE QA',
+      owner: 'INFORMAÇÃO OCULTA',
+      finalReport: 'LAUDO OCULTO',
+    },
+    points: [{ id: 'mark', number: '07', data: { acceptable: true } }],
+    drawings: [
+      {
+        data: {
+          ...newDrawingData(),
+          elements: [{ id: 'dot', type: 'point', reportPointId: 'mark', x: 100, y: 120 }],
+        },
+      },
+    ],
+    media: [],
+    signatures: [{ id: 'signed', role: 'INSPECTOR', name: 'INSPETOR QA' }],
+  } as unknown as PdfReport;
+  const page = await browser.newPage();
+  try {
+    const order = async () => {
+      await page.setContent(
+        evsDocumentHtml(
+          renderWithCustomPages(reportForPdf(report), new Map(), personalized),
+          false,
+        ),
+      );
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(paginateEvs);
+      return page.$$eval('.evs-sheet', (sheets) =>
+        sheets.map((sheet) => sheet.querySelector('.evs-heading')!.textContent),
+      );
+    };
+    expect(await order()).toEqual(['RELATÓRIO PERSONALIZADO', 'DESENHO', 'ASSINATURAS']);
+    const text = await page.$eval('body', (body) => body.textContent);
+    expect(text).toContain('INSPETOR QA');
+    expect(text).not.toContain('OCULT');
+    expect(await page.$eval('.evs-drawing svg text', (label) => label.textContent)).toBe('07');
+    report.specificData = {
+      ...(report.specificData as object),
+      ...personalizedReportLayout(['signatures', 'drawings', 'cover']),
+      customPages: [
+        customReportPageSchema.parse({
+          id: 'extra',
+          kind: 'blank',
+          title: 'PÁGINA EXTRA',
+          position: 'afterSection',
+          afterSection: 'signatures',
+        }),
+      ],
+    };
+    expect(await order()).toEqual([
+      'ASSINATURAS',
+      'PÁGINA EXTRA',
+      'DESENHO',
+      'RELATÓRIO PERSONALIZADO',
+    ]);
+  } finally {
+    await page.close();
+  }
+});
 
 it('keeps long LP fields with their stages and preserves the order of extras at the same stage', async () => {
   const customPages = ['generalData', 'materials', 'discontinuities', 'materials'].map(

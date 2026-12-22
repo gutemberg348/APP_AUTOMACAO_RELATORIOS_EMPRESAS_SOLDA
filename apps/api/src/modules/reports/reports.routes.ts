@@ -10,6 +10,7 @@ const pdf = new PdfService();
 export const reportsRoutes = Router();
 reportsRoutes.use(reportMediaCheckRoutes);
 reportsRoutes.get('/number-exists', requirePermission('reports.view'), c.numberExists);
+reportsRoutes.get('/drawing-sources', requirePermission('reports.view'), c.drawingSources);
 reportsRoutes.use('/:id', requireReportAccess);
 reportsRoutes.use('/:id/media', reportMediaRoutes);
 reportsRoutes.use('/:id/pdf/as-is', pdfAsIsRoutes);

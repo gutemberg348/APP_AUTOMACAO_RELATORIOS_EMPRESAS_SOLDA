@@ -1,4 +1,6 @@
 import {
+  orderedPersonalizedPages,
+  personalizedReportCode,
   reportSectionId,
   reportSections,
   reportTypeCodes,
@@ -8,6 +10,7 @@ import {
 export type ReportFormSection = ReportSection & {
   content?:
     'points' | 'discontinuities' | 'inspectionRecords' | 'signatures' | 'drawings' | 'testPhotos';
+  stage?: 0 | 1;
 };
 
 // The model defines the complete form. Company/project defaults only supply values.
@@ -16,6 +19,16 @@ export function reportFormSections(
   base: ReportSection[],
   order?: unknown,
 ): ReportFormSection[] {
+  if (code === personalizedReportCode)
+    return orderedPersonalizedPages(order).map(({ id, title }) => ({
+      title,
+      fields: base.find((section) => reportSectionId(section) === id)?.fields ?? [],
+      content:
+        id === 'drawings' || id === 'points' || id === 'testPhotos' || id === 'signatures'
+          ? id
+          : undefined,
+      stage: 0,
+    }));
   const sections: ReportFormSection[] = [...base];
   const conclusion = sections.findIndex((section) =>
     ['Laudo', 'Observação'].includes(section.title),
@@ -73,6 +86,7 @@ export function reportFormSections(
 }
 
 export function reportFormStage(section: ReportFormSection) {
+  if (section.stage !== undefined) return section.stage;
   const id = reportSectionId(section);
   return id === 'conclusion' || id === 'signatures' ? 1 : 0;
 }

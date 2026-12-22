@@ -25,6 +25,16 @@ export const reportsController = {
       ),
     );
   },
+  async drawingSources(req: Request, res: Response) {
+    send(
+      res,
+      await reportsService.list(
+        listQuery(req, ['createdAt', 'updatedAt', 'number', 'title', 'reportDate'], reportStatuses),
+        req.user!,
+        true,
+      ),
+    );
+  },
   async numberExists(req: Request, res: Response) {
     const exists = await reportsService.numberExists(
       numberLookupSchema.parse(req.query),
